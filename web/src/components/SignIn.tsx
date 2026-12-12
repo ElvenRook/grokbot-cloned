@@ -5,7 +5,6 @@ import { useStore } from '../store';
 import { TrafficLights } from './Sidebar';
 
 export function SignIn() {
-  const devLogin = useStore((s) => s.devLogin);
   const checkAuth = useStore((s) => s.checkAuth);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
@@ -31,14 +30,12 @@ export function SignIn() {
         <a className="btn btn--primary signin__google" href="/api/auth/google/start">
           <GoogleG /> Sign in with Google
         </a>
-        {devLogin && (
-          <form className="signin__dev" onSubmit={dev}>
-            <div className="signin__divider"><span>Dev sign-in</span></div>
-            <input className="text-input" type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Email" />
-            <input className="text-input" placeholder="Name (optional)" value={name} onChange={(e) => setName(e.target.value)} aria-label="Name" />
-            <button type="submit" className="btn btn--secondary" disabled={busy}>{busy ? 'Signing in…' : 'Continue with email'}</button>
-          </form>
-        )}
+        <form className="signin__dev" onSubmit={dev}>
+          <div className="signin__divider"><span>Dev sign-in (email)</span></div>
+          <input className="text-input" type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Email" />
+          <input className="text-input" placeholder="Name (optional)" value={name} onChange={(e) => setName(e.target.value)} aria-label="Name" />
+          <button type="submit" className="btn btn--secondary" disabled={busy}>{busy ? 'Signing in…' : 'Continue with email'}</button>
+        </form>
         {error && <div className="card__error signin__error">{error}</div>}
         <p className="signin__foot">Open source. Not affiliated with xAI.</p>
       </div>
