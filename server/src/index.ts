@@ -15,7 +15,7 @@ app.get("/api/health", (c) => c.json({ ok: true }));
 app.route("/api", api);
 const webDist = path.resolve(path.join(__dirname, "../../web/dist"));
 if (fs.existsSync(webDist)) {
-  app.use("", serveStatic({ root: "web/dist" }));
+  app.use("", serveStatic({ root: webDist }));
 }
 const server = serve({
   fetch: app.fetch,
