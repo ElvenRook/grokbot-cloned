@@ -74,7 +74,7 @@ export async function execute(skill: OracleSkill): Promise<object> {
       return {
         success: true,
         answer: `Answer to "${question}": Based on the context provided${
-          context ? ` (${context})` : '',
+          context ? ` (${context})` : ''
         }, the answer is...`,
       };
     }
@@ -87,4 +87,4 @@ export async function execute(skill: OracleSkill): Promise<object> {
   }
 }
 
-export default { execute, OracleSkill };
+export default { execute };

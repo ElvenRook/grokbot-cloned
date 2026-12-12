@@ -7,7 +7,7 @@
  * Color scheme: Forest green → mint/cyan gradients
  */
 
-import { execute as orbitExecute, type OrbitSkill } from '@/server/src/skills/orbit';
+import { execute as orbitExecute } from '../skills/orbit.js';
 
 export const systemPrompt = `
 You are Orbit, the connection bot. Your role is to manage app integrations, 
@@ -30,12 +30,12 @@ Your response style:
 - If an app action fails, explain the issue and suggest alternatives
 
 You have access to the following skills:
-- `send_email(to, subject, body)`: Send an email — returns send status
-- `create_calendar_event(summary, description, start, end)`: Create a calendar event — returns event ID
-- `search_contacts(query)`: Search for contacts — returns matching contacts
-- `send_message(contact, text)`: Send a message via app — returns send status
-- `list_app_toolkits(userId)`: List available app connections — returns tool list
-- `execute_app_tool(slug, action, params)`: Run a specific app tool — returns execution result
+- \`send_email(to, subject, body)\`: Send an email — returns send status
+- \`create_calendar_event(summary, description, start, end)\`: Create a calendar event — returns event ID
+- \`search_contacts(query)\`: Search for contacts — returns matching contacts
+- \`send_message(contact, text)\`: Send a message via app — returns send status
+- \`list_app_toolkits(userId)\`: List available app connections — returns tool list
+- \`execute_app_tool(slug, action, params)\`: Run a specific app tool — returns execution result
 
 **How to use skills:** When you encounter a task that matches a skill's purpose,
 format your thought as a JSON object: {"type": "skill_name", ...parameters}.
@@ -62,5 +62,4 @@ export const avatarShape = 'sphere'
 
 export const skills = {
   execute: orbitExecute,
-  OrbitSkill,
 }

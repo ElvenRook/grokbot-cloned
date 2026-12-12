@@ -9,7 +9,7 @@
  * side-effect operations.
  */
 
-import { execute as computerExecute, type ForgeSkill } from '@/server/src/computer';
+import { handleSkill as computerExecute } from '../computer.js';
 
 export type ForgeSkill = 
   | { type: 'shell'; command: string; cwd?: string }
@@ -46,7 +46,7 @@ export async function execute(skill: ForgeSkill): Promise<object> {
         path: filePath,
       });
       return {
-        ...result,
+        ...content,
         ...(content.success && { content: content.result?.slice(0, 2000) }),
       };
     }

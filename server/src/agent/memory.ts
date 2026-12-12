@@ -1,4 +1,3 @@
-import OpenAI from 'openai';
 import { db, now } from '../db.js';
 import '../db-config.js';
 import { env } from '../env.js';
@@ -13,7 +12,14 @@ import { getBotRow, getLive } from '../store.js';
  *  (c) a bounded, relevance-ranked memory section for the system prompt.
  */
 
-const xai = new OpenAI({ apiKey: env.xaiKey, baseURL: 'https://api.x.ai/v1', timeout: 300_000 });
+let _xai: any = null;
+async function getXai(): Promise<any> {
+  if (_xai) return _xai;
+  if (!env.xaiKey) return null;
+  const OpenAI = (await import('openai')).default;
+  _xai = new OpenAI({ apiKey: env.xaiKey, baseURL: 'https://api.x.ai/v1', timeout: 300_000 });
+  return _xai;
+}
 
 const num = (v: string | undefined, d: number) => (v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d);
 
@@ -153,6 +159,8 @@ export function renderTranscript(items: any[], maxChars = 200_000): string {
 }
 
 async function compactWithXai(old: any[]): Promise<any[]> {
+  const xai = await getXai();
+  if (!xai) throw new Error('xAI not configured');
   const res: any = await xai.post('/responses/compact', { body: { model: env.xaiModel, input: old } });
   const out = (res?.output ?? []) as any[];
   if (!out.length || !out.some((o) => o?.type === 'compaction' || o?.encrypted_content || o?.role)) throw new Error('compact returned no items');
@@ -160,6 +168,8 @@ async function compactWithXai(old: any[]): Promise<any[]> {
 }
 
 async function compactWithSummary(old: any[]): Promise<any[]> {
+  const xai = await getXai();
+  if (!xai) throw new Error('xAI not configured');
   const transcript = renderTranscript(old);
   const res: any = await xai.responses.create({
     model: env.xaiModel,
@@ -296,6 +306,8 @@ export async function consolidateBot(botId: string, opts: { upTo?: number } = {}
   if (transcript.length > 24_000) transcript = transcript.slice(-24_000);
 
   const existing = (db.prepare('SELECT text FROM memories WHERE bot_id=? ORDER BY created_at DESC LIMIT 200').all(botId) as any[]).map((m) => m.text as string);
+  const xai = await getXai();
+  if (!xai) return { added: [], skipped: 0, considered: msgs.length };
   const res: any = await xai.responses.create({
     model: env.xaiModel,
     input: [

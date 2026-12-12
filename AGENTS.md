@@ -32,6 +32,19 @@ cd web && npx tsx --env-file=../.env src/main.tsx  # → http://localhost:5173
 - **`GROKBOT_NO_SCHEDULER=1`** disables routines/triggers firing. Use this if sharing a database copy (e.g., e2e tests). Scheduler still runs if this is *not* set.
 - **`DB_PATH`** can override the default SQLite path (`data/grokbot.db`). The directory is created auto-magically on first run.
 
+### LLM Configuration (Local GGUF)
+
+- **`LLM_PROVIDER`** — Set to `ctransformers` for local GGUF model inference
+- **`LOCAL_MODEL_PATH`** — Path to GGUF model file (e.g., `./models/llama-3.2-11b-q4_k_m.gguf`)
+- **`LLM_TEMPERATURE`** — Controls randomness (default: `0.3`)
+- **`LLM_MAX_TOKENS`** — Maximum tokens per response (default: `4096`)
+- **`LLM_CONTEXT_WINDOW`** — Context window size (default: `8192`)
+
+### Chrome / Playwright Configuration
+
+- **`CHROME_DEBUG_PORT`** — Port for Chrome debugger connection (default: `9222`). Connect to the user's existing Chrome instance.
+- **`PLAYWRIGHT_DEFAULT_TIMEOUT`** — Default timeout for Playwright actions (default: `30000` ms)
+
 > **Note**: `.env` is gitignored. Never commit it.
 
 ---
@@ -52,7 +65,7 @@ cd web && npx tsx --env-file=../.env src/main.tsx  # → http://localhost:5173
 
 ## Package boundaries
 
-- **`server/`** — Hono server, SQLite, agent loop, LLM bridge, 4 bot personalities with skills, computer use, auth. Entry: `server/src/index.ts`. Scripts are under `server/package.json`.
+- **`server/`** — Hono server, SQLite, agent loop, LLM bridge (ctransformers + GGUF), 4 bot personalities with skills, computer use (shell + Chrome debugger), auth. Entry: `server/src/index.ts`. Scripts are under `server/package.json`.
 - **`web/`** — Vite/React UI, proxies `/api` to the server. Entry: `web/src/main.tsx`. Scripts are under `web/package.json`.
 - **`tests/`** — Placeholder for future e2e/tests. No tests configured yet.
 - **`bots/`** — Bot personality modules (Oracle, Forge, Orbit, Lumin). See `server/src/bots/` for details.
@@ -72,9 +85,9 @@ cd web && npx tsx --env-file=../.env src/main.tsx  # → http://localhost:5173
   - **Lumin** (purple) — Memory management, context retention, learning. Skills: `remember_fact`, `recall_similar`, `summarize_conversation`, `extract_facts`, `get_memory_stats`.
 - **Each personality has a system prompt** in `server/src/bots/oracle.ts`, `forge.ts`, `orbit.ts`, `lumin.ts` that tunes the LLM for that role.
 - **Skill system** — When the model indicates a task matches a skill, it formats a JSON thought: `{"type": "skill_name", ...parameters}`. The agent loop executes the skill via `skills/<bot>/execute()` and incorporates the result into its response. Skills are opt-in — the model uses them only when they genuinely help.
-- **Computer module** (`server/src/computer.ts`) provides shell execution, file operations, and browser action capabilities. The Forge bot's skills (`shell`, `read_file`, etc.) delegate to this module.
+- **Computer module** (`server/src/computer.ts`) provides shell execution, file operations, and **Chrome debugger integration** (connects to user's existing Chrome instance via `CHROME_DEBUG_PORT`). The Forge bot's skills (`shell`, `read_file`, etc.) delegate to this module. The Orbit bot can also use Chrome for browser automation.
 - **Row-based conversation model.** Conversation is append-mostly: `seq` (position), `generation` (revision counter), `kind` (`message`/`tool-call`/`card`/`event`/`notice`), JSON `body`. Streaming replies rewrite the same row with a higher `updatedSeq` so clients just upsert by `seq`.
-- **LLM Bridge** abstracts the local model via `llm.ts`. Interfaces: `LLMMessage`, `LLMResponse`, `LLMConfig`. The `chat()` function is a stub — replace with `ctransformers`, `mlc-chat`, or other backend.
+- **LLM Bridge** abstracts the local model via `llm.ts` using `ctransformers` + GGUF. Interfaces: `LLMMessage`, `LLMResponse`, `LLMConfig`. The `chat()` function is a stub — replace with ctransformers + a GGUF model.
 - **Agent loop** creates `Row` objects via `appendRow(botId, kind, body)` and persists them in SQLite.
 
 ---
@@ -94,11 +107,9 @@ Each personality's system prompt (in `server/src/bots/*.ts`) instructs the model
 
 **Safety pattern:** The model sends a JSON-styped thought; the loop dispatches to the named skill function. Skills are standalone functions — the model cannot execute arbitrary code. This provides a secure boundary between model reasoning and system actions.
 
----
+### Computer / Tool Use (Phase 3)
 
-## Computer/Tool Use (Phase 3)
-
-The **Forge bot** can now interact with the computer and browser through a set of controlled skills:
+The **Forge bot** can interact with the computer and browser through controlled skills:
 
 - **`shell(command, cwd)`** — Execute a shell command and return stdout/stderr/exit code
 - **`read_file(path)`** — Read a file's contents
@@ -106,12 +117,12 @@ The **Forge bot** can now interact with the computer and browser through a set o
 - **`list_dir(path)`** — List directory contents
 - **`search_files(pattern, path)`** — Find files matching a pattern
 
-**Safety features:**
-- All operations are routed through the `computer` module which provides a controlled interface
-- The agent must explicitly request a skill — it cannot execute arbitrary code
-- Read-only operations (read_file, list_dir, search_files) require no confirmation
-- Write operations (write_file) and shell commands should have user confirmation in production
-- Browser actions are similarly controlled and sandboxed
+**Chrome / Browser Automation** (via user's Chrome instance):
+
+- Connect to the user's existing Chrome browser via the Chrome DevTools Protocol (`CHROME_DEBUG_PORT` in `.env`)
+- Perform actions: `click`, `type`, `keyPress`, `screenshot`, `scroll`
+- All operations are routed through the `computer` module for safety
+- Read-only operations require no confirmation; write operations should have user confirmation
 
 **Typical workflow:** When the user asks "What's in the current directory?", the agent uses `list_dir('.')`. When the user asks "Create a file notes.txt with 'Hello world'", the agent uses `write_file('notes.txt', 'Hello world')` after confirming with the user.
 
@@ -142,6 +153,7 @@ Each personality's system prompt (in `server/src/bots/*.ts`) instructs the model
 - **`PORT` env var** overrides the default `8787`. The web Vite proxy (`web/vite.config.ts`) reads `process.env.GROKBOT_API` for the API target; default is `http://localhost:8787`.
 - **Computer/tool use is opt-in** — the model uses skills only when they genuinely help the user's request
 - **No xAI, Composio, or Orgo API keys required** in this local-first build
+- **Chrome debug port (`CHROME_DEBUG_PORT`)** must be running for browser automation features. Start Chrome with `--remote-debugging-port=9222` to enable this.
 - **Watch out for duplicate bot creation.** Personalities are loaded from `server/src/bots/`. New bots can be created via the UI or by adding new files in `server/src/bots/` / `server/src/skills/` / `server/src/computer.ts`.
 
 ---

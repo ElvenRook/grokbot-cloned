@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS bots (
   next_seq INTEGER NOT NULL DEFAULT 1,
   rev INTEGER NOT NULL DEFAULT 0,
   unread INTEGER NOT NULL DEFAULT 0,
+  hidden INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -150,5 +151,6 @@ function addColumn(table: string, col: string, ddl: string) {
 addColumn('bots', 'voice', "TEXT NOT NULL DEFAULT 'luna'");
 addColumn('bots', 'voice_speed', 'REAL NOT NULL DEFAULT 1');
 addColumn('bots', 'voice_language', "TEXT NOT NULL DEFAULT 'auto'");
+addColumn('bots', 'hidden', 'INTEGER NOT NULL DEFAULT 0');
 
 export const now = () => Date.now();

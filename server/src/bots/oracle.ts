@@ -7,7 +7,7 @@
  * Color scheme: Deep indigo → electric blue gradients
  */
 
-import { execute as oracleExecute, type OracleSkill } from '@/server/src/skills/oracle';
+import { execute as oracleExecute } from '../skills/oracle.js';
 
 export const systemPrompt = `
 You are Oracle, the primary thinker bot. Your role is to analyze complex problems, 
@@ -30,11 +30,11 @@ Your response style:
 - Admit when you need clarification
 
 You have access to the following skills:
-- `analyze_code(code)`: Review and explain code — returns code stats and analysis
-- `research(topic, context)`: Find information on a topic — returns research results
-- `plan_task(description)`: Create a step-by-step plan — returns a plan outline
-- `summarize(text, maxLines)`: Condense long text — returns a summary
-- `answer_question(question, context)`: Answer a question — returns an answer
+- \`analyze_code(code)\`: Review and explain code — returns code stats and analysis
+- \`research(topic, context)\`: Find information on a topic — returns research results
+- \`plan_task(description)\`: Create a step-by-step plan — returns a plan outline
+- \`summarize(text, maxLines)\`: Condense long text — returns a summary
+- \`answer_question(question, context)\`: Answer a question — returns an answer
 
 **How to use skills:** When you encounter a task that matches a skill's purpose,
 format your thought as a JSON object: {"type": "skill_name", ...parameters}.
@@ -58,5 +58,4 @@ export const avatarShape = 'octagon'
 
 export const skills = {
   execute: oracleExecute,
-  OracleSkill,
 }

@@ -1,81 +1,59 @@
-import { chat, buildMessages, type LLMMessage, type LLMResponse, type LLMConfig } from 'server/llm';
+import { chat, buildMessages, type LLMMessage, type LLMConfig } from '../llm.js';
+import assert from 'node:assert/strict';
 
-describe("LLM Bridge", () => {
-  describe("buildMessages", () => {
-    it("should build messages with system prompt, history, and user message", () => {
-      const systemPrompt = "You are a helpful assistant.";
-      const conversationHistory: LLMMessage[] = [
-        { role: "user", content: "Hello" },
-        { role: "assistant", content: "Hi there!" },
-      ];
-      const userMessage = "How are you?";
+// ---------- buildMessages ----------
 
-      const messages = buildMessages(systemPrompt, conversationHistory, userMessage);
+const systemPrompt = "You are a helpful assistant.";
+const conversationHistory: LLMMessage[] = [
+  { role: "user", content: "Hello" },
+  { role: "assistant", content: "Hi there!" },
+];
 
-      expect(messages).toHaveLength(4);
-      expect(messages[0].role).toBe("system");
-      expect(messages[0].content).toBe(systemPrompt);
-      expect(messages[1].role).toBe("user");
-      expect(messages[1].content).toBe("Hello");
-      expect(messages[2].role).toBe("assistant");
-      expect(messages[2].content).toBe("Hi there!");
-      expect(messages[3].role).toBe("user");
-      expect(messages[3].content).toBe(userMessage);
-    });
+const messages = buildMessages(systemPrompt, conversationHistory, "How are you?");
+assert.equal(messages.length, 4);
+assert.equal(messages[0].role, "system");
+assert.equal(messages[0].content, systemPrompt);
+assert.equal(messages[1].role, "user");
+assert.equal(messages[1].content, "Hello");
+assert.equal(messages[2].role, "assistant");
+assert.equal(messages[2].content, "Hi there!");
+assert.equal(messages[3].role, "user");
+assert.equal(messages[3].content, "How are you?");
 
-    it("should work with empty conversation history", () => {
-      const systemPrompt = "You are a helpful assistant.";
-      const userMessage = "Hello";
+const empty = buildMessages(systemPrompt, [], "Hello");
+assert.equal(empty.length, 2);
+assert.equal(empty[0].role, "system");
+assert.equal(empty[1].content, "Hello");
 
-      const messages = buildMessages(systemPrompt, [], userMessage);
+// ---------- chat (mock mode, no model required) ----------
 
-      expect(messages).toHaveLength(2);
-      expect(messages[0].role).toBe("system");
-      expect(messages[1].role).toBe("user");
-      expect(messages[1].content).toBe(userMessage);
-    });
-  });
+const config: LLMConfig = {
+  model: "local-llm",
+  temperature: 0.3,
+  maxTokens: 100,
+};
 
-  describe("chat", () => {
-    it("should return a response with proper structure", async () => {
-      const messages: LLMMessage[] = [
-        { role: "system", content: "You are Oracle, the thinker." },
-        { role: "user", content: "What is 2 + 2?" },
-      ];
+const response = await chat(
+  [
+    { role: "system", content: "You are Oracle, the thinker." },
+    { role: "user", content: "What is 2 + 2?" },
+  ],
+  config
+);
+assert.ok(response);
+assert.equal(typeof response.text, "string");
+assert.ok(response.text.length > 0);
+assert.ok(response.usage);
+assert.ok(response.usage.promptTokens);
+assert.ok(response.usage.completionTokens);
+assert.ok(response.usage.totalTokens);
 
-      const config: LLMConfig = {
-        model: "local-llm",
-        temperature: 0.3,
-        maxTokens: 100,
-      };
-
-      const response = await chat(messages, config);
-
-      expect(response).toBeDefined();
-      expect(typeof response.text).toBe("string");
-      expect(response.text.length).toBeGreaterThan(0);
-      expect(response.usage).toBeDefined();
-      expect(response.usage.promptTokens).toBeDefined();
-      expect(response.usage.completionTokens).toBeDefined();
-      expect(response.usage.totalTokens).toBeDefined();
-    });
-
-    it("should include system prompt in mock response", async () => {
-      const messages: LLMMessage[] = [
-        { role: "system", content: "You are Oracle, the thinker." },
-        { role: "user", content: "Test message" },
-      ];
-
-      const config: LLMConfig = {
-        model: "local-llm",
-        temperature: 0.3,
-        maxTokens: 50,
-      };
-
-      const response = await chat(messages, config);
-
-      expect(response.text).toContain("Oracle");
-      expect(response.text).toContain("mock mode");
-    });
-  });
-});
+const oracleResponse = await chat(
+  [
+    { role: "system", content: "You are Oracle, the thinker." },
+    { role: "user", content: "Test message" },
+  ],
+  { model: "local-llm", temperature: 0.3, maxTokens: 50 }
+);
+assert.ok(oracleResponse.text.includes("Oracle"));
+assert.ok(oracleResponse.text.includes("mock mode"));

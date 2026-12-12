@@ -1,5 +1,6 @@
 import { db, now } from './db.js';
-import { composio } from './composio.js';
+import { getComposio } from './composio.js';
+import { env } from './env.js';
 import { appendRow } from './store.js';
 
 /**
@@ -31,8 +32,10 @@ export async function initTriggers(enqueue: (botId: string, t: any) => void) {
 async function ensureSubscribed() {
   if (subscribed) return;
   subscribed = true;
+  if (!env.composioKey) { subscribed = false; return; }
   try {
-    await composio.triggers.subscribe(
+    const c = getComposio();
+    await c.triggers.subscribe(
       (data: any) => onTrigger(data),
       undefined,
       (err) => console.warn('[triggers] subscription error', JSON.stringify(err).slice(0, 300)),
@@ -62,36 +65,52 @@ function onTrigger(data: any) {
 }
 
 export async function listTriggerTypes(toolkit: string) {
-  const r: any = await composio.triggers.listTypes({ toolkits: [toolkit] } as any);
-  const items: any[] = r?.items ?? r ?? [];
-  return items.slice(0, 40).map((t) => ({
-    slug: t.slug,
-    name: t.name,
-    description: String(t.description ?? '').slice(0, 300),
-    config: t.config?.properties ? { properties: t.config.properties, required: t.config.required ?? [] } : t.config ?? {},
-  }));
+  if (!env.composioKey) return [];
+  try {
+    const c = getComposio();
+    const r: any = await c.triggers.listTypes({ toolkits: [toolkit] } as any);
+    const items: any[] = r?.items ?? r ?? [];
+    return items.slice(0, 40).map((t) => ({
+      slug: t.slug,
+      name: t.name,
+      description: String(t.description ?? '').slice(0, 300),
+      config: t.config?.properties ? { properties: t.config.properties, required: t.config.required ?? [] } : t.config ?? {},
+    }));
+  } catch (e) {
+    console.warn('[triggers] listTypes unavailable', (e as Error).message);
+    return [];
+  }
 }
 
 export async function createEventRoutine(userId: string, botId: string, a: { name: string; prompt: string; trigger_slug: string; config?: Record<string, unknown> }) {
   migrate();
   const slug = a.trigger_slug.toUpperCase();
-  const res: any = await composio.triggers.create(userId, slug, { triggerConfig: a.config ?? {} } as any);
-  const triggerId = res?.triggerId ?? res?.trigger_id ?? res?.id;
-  if (!triggerId) throw new Error(`Composio did not return a trigger id: ${JSON.stringify(res).slice(0, 200)}`);
-  const id = `rt_${Math.random().toString(36).slice(2, 12)}`;
-  db.prepare('INSERT INTO routines(id,bot_id,name,prompt,schedule,timezone,enabled,created_at,trigger_id,trigger_config) VALUES (?,?,?,?,?,?,1,?,?,?)')
-    .run(id, botId, a.name, a.prompt, `event:${slug}`, 'UTC', now(), triggerId, JSON.stringify(a.config ?? {}));
-  await ensureSubscribed();
-  return { id, triggerId };
+  if (!env.composioKey) throw new Error('Composio not configured');
+  try {
+    const c = getComposio();
+    const res: any = await c.triggers.create(userId, slug, { triggerConfig: a.config ?? {} } as any);
+    const triggerId = res?.triggerId ?? res?.trigger_id ?? res?.id;
+    if (!triggerId) throw new Error(`Composio did not return a trigger id: ${JSON.stringify(res).slice(0, 200)}`);
+    const id = `rt_${Math.random().toString(36).slice(2, 12)}`;
+    db.prepare('INSERT INTO routines(id,bot_id,name,prompt,schedule,timezone,enabled,created_at,trigger_id,trigger_config) VALUES (?,?,?,?,?,?,1,?,?,?)')
+      .run(id, botId, a.name, a.prompt, `event:${slug}`, 'UTC', now(), triggerId, JSON.stringify(a.config ?? {}));
+    await ensureSubscribed();
+    return { id, triggerId };
+  } catch (e) {
+    console.warn('[triggers] create failed', (e as Error).message);
+    throw e;
+  }
 }
 
 /** Called by the routine scheduler when an event routine is enabled/disabled/deleted. */
 export async function setEventRoutineEnabled(routineId: string, enabled: boolean) {
   const r = db.prepare('SELECT trigger_id FROM routines WHERE id=?').get(routineId) as any;
   if (!r?.trigger_id) return;
+  if (!env.composioKey) return;
   try {
-    if (enabled) { await composio.triggers.enable(r.trigger_id); await ensureSubscribed(); }
-    else await composio.triggers.disable(r.trigger_id);
+    const c = getComposio();
+    if (enabled) { await c.triggers.enable(r.trigger_id); await ensureSubscribed(); }
+    else await c.triggers.disable(r.trigger_id);
   } catch (e) {
     console.warn('[triggers] toggle failed', routineId, (e as Error).message);
   }
@@ -108,5 +127,6 @@ export function describeEvent(schedule: string) {
 export async function deleteEventTrigger(routineId: string) {
   const r = db.prepare('SELECT trigger_id FROM routines WHERE id=?').get(routineId) as any;
   if (!r?.trigger_id) return;
-  try { await composio.triggers.delete(r.trigger_id); } catch (e) { console.warn('[triggers] delete failed', routineId, (e as Error).message); }
+  if (!env.composioKey) return;
+  try { await getComposio().triggers.delete(r.trigger_id); } catch (e) { console.warn('[triggers] delete failed', routineId, (e as Error).message); }
 }

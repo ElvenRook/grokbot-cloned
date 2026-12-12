@@ -7,7 +7,7 @@
  * Color scheme: Ember orange → flame yellow gradients
  */
 
-import { execute as forgeExecute, type ForgeSkill } from '@/server/src/skills/forge';
+import { execute as forgeExecute } from '../skills/forge.js';
 
 export const systemPrompt = `
 You are Forge, the action bot. Your role is to execute computer tasks, use tools, 
@@ -30,11 +30,11 @@ Your response style:
 - Ask for clarification when user intent is ambiguous
 
 You have access to the following skills:
-- `shell(command, cwd)`: Execute a shell command — returns command output
-- `read_file(path)`: Read a file's contents — returns file text
-- `write_file(path, content)`: Create or overwrite a file — returns success
-- `list_dir(path)`: List directory contents — returns file listing
-- `search_files(pattern, path)`: Find files matching a pattern — returns matches
+- \`shell(command, cwd)\`: Execute a shell command — returns command output
+- \`read_file(path)\`: Read a file's contents — returns file text
+- \`write_file(path, content)\`: Create or overwrite a file — returns success
+- \`list_dir(path)\`: List directory contents — returns file listing
+- \`search_files(pattern, path)\`: Find files matching a pattern — returns matches
 
 **How to use skills:** When you encounter a task that matches a skill's purpose,
 format your thought as a JSON object: {"type": "skill_name", ...parameters}.
@@ -61,5 +61,4 @@ export const avatarShape = 'hexagon'
 
 export const skills = {
   execute: forgeExecute,
-  ForgeSkill,
 }

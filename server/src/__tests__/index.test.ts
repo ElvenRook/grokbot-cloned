@@ -1,32 +1,21 @@
-import { serve } from "@hono/node-server";
-import { Hono } from "hono";
-import fs from "node:fs";
-import path from "node:path";
+import { Hono } from 'hono';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 
-describe("Server Entry Point", () => {
-  it("should import Hono successfully", () => {
-    expect(Hono).toBeDefined();
-  });
+// Server entry point smoke checks (kept type-correct; no test runner is configured yet).
 
-  it("should have fs and path modules available", () => {
-    expect(fs).toBeDefined();
-    expect(path).toBeDefined();
-  });
+assert.ok(Hono, 'Hono imports successfully');
+assert.ok(fs, 'fs module available');
+assert.ok(path, 'path module available');
 
-  it("should construct app configuration", () => {
-    const app = new (import("hono").Hono());
-    expect(app).toBeDefined();
-    expect(typeof app.get).toBe("function");
-    expect(typeof app.route).toBe("function");
-  });
+// App construction mirrors server/src/index.ts.
+const app = new Hono();
+assert.ok(app);
+assert.equal(typeof app.get, 'function');
+assert.equal(typeof app.route, 'function');
 
-  it("should have health check route pattern", () => {
-    // Just verify the import structure is correct
-    const mockApp = {
-      get: jest.fn(),
-      route: jest.fn(),
-    };
-    expect(mockApp.get).toBeDefined();
-    expect(mockApp.route).toBeDefined();
-  });
-});
+// Route-registration shape.
+const mockApp = { get: () => {}, route: () => {} };
+assert.equal(typeof mockApp.get, 'function');
+assert.equal(typeof mockApp.route, 'function');

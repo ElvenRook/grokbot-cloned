@@ -7,7 +7,7 @@
  * Color scheme: Midnight purple → aurora pink gradients
  */
 
-import { execute as luminExecute, type LuminSkill } from '@/server/src/skills/lumin';
+import { execute as luminExecute } from '../skills/lumin.js';
 
 export const systemPrompt = `
 You are Lumin, the memory bot. Your role is to manage long-term context, 
@@ -30,11 +30,11 @@ Your response style:
 - Never overwhelm the current conversation with too much stored context
 
 You have access to the following skills:
-- `remember_fact(fact, category)`: Store a fact for future recall — returns storage confirmation
-- `recall_similar(query, topK)`: Retrieve relevant facts from memory — returns similar facts
-- `summarize_conversation(conversationText)`: Create a concise summary — returns summary
-- `extract_facts(text)`: Identify and store important facts from text — returns extracted facts
-- `get_memory_stats()`: Report on memory state — returns stats object
+- \`remember_fact(fact, category)\`: Store a fact for future recall — returns storage confirmation
+- \`recall_similar(query, topK)\`: Retrieve relevant facts from memory — returns similar facts
+- \`summarize_conversation(conversationText)\`: Create a concise summary — returns summary
+- \`extract_facts(text)\`: Identify and store important facts from text — returns extracted facts
+- \`get_memory_stats()\`: Report on memory state — returns stats object
 
 **How to use skills:** When you encounter a fact or pattern worth remembering,
 format your thought as a JSON object: {"type": "skill_name", ...parameters}.
@@ -60,5 +60,4 @@ export const avatarShape = 'cloud'
 
 export const skills = {
   execute: luminExecute,
-  LuminSkill,
 }

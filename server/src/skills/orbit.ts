@@ -84,8 +84,7 @@ export async function execute(skill: OrbitSkill): Promise<object> {
         success: false,
         error: `Unknown Orbit skill type: ${type}`,
       };
-    }
   }
 }
 
-export default { execute, OrbitSkill };
+export default { execute };

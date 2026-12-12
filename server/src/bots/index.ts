@@ -2,25 +2,18 @@
  * Bot Personalities — Four core bots with distinct roles, skills, and appearances
  */
 
-export * from './oracle'
-export * from './forge'
-export * from './orbit'
-export * from './lumin'
-
-export type { 
-  OracleSkill, 
-  ForgeSkill, 
-  OrbitSkill, 
-  LuminSkill 
-} from '@/server/src/skills'
+export * as oracle from './oracle.js';
+export * as forge from './forge.js';
+export * as orbit from './orbit.js';
+export * as lumin from './lumin.js';
 
 export type { 
   LLMMessage, 
   LLMResponse, 
   LLMConfig 
-} from '../llm'
+} from '../llm.js'
 
 export type { 
   Row, 
   appendRow 
-} from '../loop'
+} from '../loop.js'

@@ -1,7 +1,7 @@
-import OpenAI from 'openai';
 import { db, now } from '../db.js';
 import { env } from '../env.js';
-import { newId, sha256 } from '../lib/ids.js';
+import { newId } from '../lib/ids.js';
+import { chat as llmChat, buildMessages, type LLMMessage } from '../llm.js';
 import { hub } from '../lib/hub.js';
 import { appendHistory, appendRow, emitBot, getBotRow, getRow, loadHistory, setLive, updateRow } from '../store.js';
 import type { MessageBody, ToolCallBody } from '../types.js';
@@ -10,8 +10,6 @@ import { systemPrompt } from './prompt.js';
 import { repairHistory } from './history.js';
 import { maybeCompact, noteUsage } from './memory.js';
 import { activityFor, functionSchemas, humanizeSlug, policyFor, runComposioTool, toolMap, type ToolCtx, type ToolResult } from './tools.js';
-
-const xai = new OpenAI({ apiKey: env.xaiKey, baseURL: 'https://api.x.ai/v1', timeout: 360_000 });
 
 export type Trigger =
   | { type: 'user'; text: string }
@@ -256,80 +254,94 @@ async function callModel(ctx: ToolCtx, tools: any[], signal: AbortSignal): Promi
   const bot = getBotRow(botId);
   // Runs inside the bot's serial queue, so compaction can't race a turn.
   const history = await maybeCompact(botId, loadHistory(botId)).catch(() => loadHistory(botId));
-  // The model is only called when no approval is pending, so every orphaned call can be repaired.
-  const input = [{ role: 'system', content: await systemPrompt(userId, botId) }, ...pruneImages(repairHistory(history))];
 
-  const body: any = {
-    model: env.xaiModel,
-    input,
-    tools,
-    reasoning: { effort: bot.effort ?? 'medium' },
-    store: false,
-    include: ['reasoning.encrypted_content'],
-    prompt_cache_key: `grokbot:${botId}:${bot.generation}`,
-    safety_identifier: sha256(userId).slice(0, 32),
-    stream: true,
-  };
-
-  let stream: any;
-  try {
-    stream = await xai.responses.create(body, { signal });
-  } catch (e: any) {
-    // If a Composio tool schema is rejected, retry with only our own tools.
-    if (e?.status === 400 && tools.length > functionSchemas().length + 2) {
-      console.warn('[agent] 400 with composio tools, retrying without:', e?.message);
-      body.tools = [...functionSchemas(), { type: 'web_search' }, { type: 'x_search' }];
-      stream = await xai.responses.create(body, { signal });
-    } else throw e;
-  }
-
-  let msgSeq: number | null = null;
-  let text = '';
-  let lastFlush = 0;
-  let final: any = null;
-  const flush = (streaming: boolean) => {
-    const b: MessageBody = { type: 'message', role: 'assistant', text, streaming };
-    if (msgSeq === null) msgSeq = appendRow(botId, 'message', b).seq;
-    else updateRow(botId, msgSeq, b);
-    lastFlush = Date.now();
-  };
-
-  for await (const ev of stream as AsyncIterable<any>) {
-    switch (ev.type) {
-      case 'response.output_text.delta':
-        text += ev.delta;
-        if (msgSeq === null || Date.now() - lastFlush > 120) flush(true);
-        break;
-      case 'response.output_item.added':
-        if (ev.item?.type === 'web_search_call') setLive(botId, { activity: { kind: 'searching_web', since: now() } });
-        if (ev.item?.type === 'x_search_call') setLive(botId, { activity: { kind: 'searching_web', detail: 'X', since: now() } });
-        if (ev.item?.type === 'message') setLive(botId, { activity: { kind: 'working', since: now() } });
-        break;
-      case 'response.output_item.done':
-        if (ev.item?.type === 'message' && msgSeq !== null) {
-          // finalize this message; a later message in the same response gets its own row
-          const citations = (ev.item.content ?? []).flatMap((c: any) => (c.annotations ?? []).filter((a: any) => a.url).map((a: any) => ({ url: a.url, title: a.title })));
-          updateRow(botId, msgSeq, { type: 'message', role: 'assistant', text, streaming: false, citations: citations.length ? citations : undefined });
-          db.prepare('UPDATE bots SET unread = unread + 1 WHERE id=?').run(botId);
-          msgSeq = null;
-          text = '';
-        }
-        break;
-      case 'response.completed':
-      case 'response.incomplete':
-        final = ev.response;
-        break;
-      case 'response.failed':
-      case 'error':
-        throw new Error(ev.response?.error?.message ?? ev.message ?? 'model error');
+  // Build simple role/content messages for the local LLM. The local backend does not
+  // consume the OpenAI Responses API format, so we flatten tool-call artifacts into text.
+  const messages: LLMMessage[] = [{ role: 'system', content: await systemPrompt(userId, botId) }];
+  for (const it of pruneImages(repairHistory(history))) {
+    if (it?.type === 'message' && it.role === 'user') {
+      messages.push({ role: 'user', content: it.content ?? '' });
+    } else if (it?.type === 'message' && it.role === 'assistant') {
+      messages.push({ role: 'assistant', content: it.content ?? '' });
+    } else if (it?.type === 'function_call_output') {
+      messages.push({ role: 'tool', content: 'Tool result for ' + it.call_id + ': ' + String(it.output ?? '') });
     }
   }
-  if (msgSeq !== null) flush(false);
-  if (!final) throw new Error('model stream ended without a response');
-  if (final.usage?.input_tokens) noteUsage(botId, final.usage.input_tokens, history.length);
-  return { output: final.output ?? [] };
+
+  // Advertise available tools so the local model can request them via JSON.
+  const toolNames = new Set(tools.map((t) => t.name).filter(Boolean));
+  messages.push({
+    role: 'system',
+    content:
+      '\n## Available tools\n' +
+      tools.map((t) => '- ' + t.name + ': ' + t.description).join('\n') +
+      '\nTo use a tool, emit a JSON object on its own line:  {"type": "tool_name", "arg1": value, ...}\n' +
+      'Only call a tool when it genuinely helps; otherwise answer in plain text.',
+  });
+
+  const res = await llmChat(messages, {
+    model: env.llmModel,
+    temperature: env.llmTemperature,
+    maxTokens: env.llmMaxTokens,
+    contextWindow: env.llmContextWindow,
+  });
+
+  // Append the assistant's text as a message row (non-streaming local backend).
+  const b: MessageBody = { type: 'message', role: 'assistant', text: res.text, streaming: false };
+  appendRow(botId, 'message', b);
+  setLive(botId, { isRunning: true, activity: { kind: 'thinking', since: now() }, awaiting: null });
+  emitBot(botId);
+  db.prepare('UPDATE bots SET unread = unread + 1 WHERE id=?').run(botId);
+
+  // Parse JSON tool calls the model emitted.
+  const calls = parseToolCalls(res.text, toolNames);
+  return { output: calls };
 }
 
+function parseToolCalls(
+  text: string,
+  toolNames: Set<string>
+): { call_id: string; name: string; arguments: string; type: 'function_call' }[] {
+  const calls: { call_id: string; name: string; arguments: string; type: 'function_call' }[] = [];
+  let cleaned = text.split('```json').join('').split('```').join('');
+  let i = 0;
+  while (i < cleaned.length) {
+    const open = cleaned.indexOf('{', i);
+    if (open === -1) break;
+    let depth = 0;
+    let close = -1;
+    for (let j = open; j < cleaned.length; j++) {
+      const ch = cleaned[j];
+      if (ch === '{') depth++;
+      else if (ch === '}') {
+        depth--;
+        if (depth === 0) { close = j; break; }
+      } else if (ch === '"') {
+        j++;
+        while (j < cleaned.length && cleaned[j] !== '"') {
+          if (cleaned[j] === '\\') j++;
+          j++;
+        }
+      }
+    }
+    if (close === -1) break;
+    const chunk = cleaned.slice(open, close + 1);
+    let parsed: any;
+    try { parsed = JSON.parse(chunk); } catch { i = close + 1; continue; }
+    if (parsed && typeof parsed.type === 'string' && toolNames.has(parsed.type)) {
+      const args: any = { ...parsed };
+      delete args.type;
+      calls.push({
+        call_id: newId('call'),
+        name: parsed.type,
+        arguments: JSON.stringify(args),
+        type: 'function_call',
+      });
+    }
+    i = close + 1;
+  }
+  return calls;
+}
 // ---------- misc ----------
 
 function safeParse(s: string) {

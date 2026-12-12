@@ -94,4 +94,4 @@ export async function execute(skill: LuminSkill): Promise<object> {
   }
 }
 
-export default { execute, LuminSkill };
+export default { execute };
