@@ -293,6 +293,8 @@ async function callModel(ctx: ToolCtx, tools: any[], signal: AbortSignal): Promi
   // Tool call JSON is stripped out so the user doesn't see raw JSON in the chat.
   const b: MessageBody = { type: 'message', role: 'assistant', text: cleanedText.trim(), streaming: false };
   appendRow(botId, 'message', b);
+  // Also save to llm_items so the model sees its own responses in future turns.
+  appendHistory(botId, [b]);
   setLive(botId, { isRunning: true, activity: { kind: 'thinking', since: now() }, awaiting: null });
   emitBot(botId);
   db.prepare('UPDATE bots SET unread = unread + 1 WHERE id=?').run(botId);

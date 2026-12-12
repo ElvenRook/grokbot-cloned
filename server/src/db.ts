@@ -141,6 +141,15 @@ CREATE TABLE IF NOT EXISTS composio_sessions (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   session_id TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS proactivity (
+  user_id TEXT PRIMARY KEY,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  times TEXT NOT NULL DEFAULT '["09:00","16:30"]',
+  timezone TEXT NOT NULL DEFAULT 'UTC',
+  last_fired TEXT,
+  silent_streak INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
+);
 `);
 
 // Idempotent column migrations for tables that predate a column.
