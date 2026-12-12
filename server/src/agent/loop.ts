@@ -286,25 +286,28 @@ async function callModel(ctx: ToolCtx, tools: any[], signal: AbortSignal): Promi
     contextWindow: env.llmContextWindow,
   });
 
+  // Parse JSON tool calls the model emitted and strip them from the assistant text.
+  const { calls, cleanedText } = parseToolCalls(res.text, toolNames);
+
   // Append the assistant's text as a message row (non-streaming local backend).
-  const b: MessageBody = { type: 'message', role: 'assistant', text: res.text, streaming: false };
+  // Tool call JSON is stripped out so the user doesn't see raw JSON in the chat.
+  const b: MessageBody = { type: 'message', role: 'assistant', text: cleanedText.trim(), streaming: false };
   appendRow(botId, 'message', b);
   setLive(botId, { isRunning: true, activity: { kind: 'thinking', since: now() }, awaiting: null });
   emitBot(botId);
   db.prepare('UPDATE bots SET unread = unread + 1 WHERE id=?').run(botId);
 
-  // Parse JSON tool calls the model emitted.
-  const calls = parseToolCalls(res.text, toolNames);
   return { output: calls };
 }
 
 function parseToolCalls(
   text: string,
   toolNames: Set<string>
-): { call_id: string; name: string; arguments: string; type: 'function_call' }[] {
+): { calls: { call_id: string; name: string; arguments: string; type: 'function_call' }[]; cleanedText: string } {
   const calls: { call_id: string; name: string; arguments: string; type: 'function_call' }[] = [];
   let cleaned = text.split('```json').join('').split('```').join('');
   let i = 0;
+  const removedRanges: { start: number; end: number }[] = [];
   while (i < cleaned.length) {
     const open = cleaned.indexOf('{', i);
     if (open === -1) break;
@@ -337,10 +340,16 @@ function parseToolCalls(
         arguments: JSON.stringify(args),
         type: 'function_call',
       });
+      removedRanges.push({ start: open, end: close + 1 });
     }
     i = close + 1;
   }
-  return calls;
+  // Build cleaned text by removing tool call JSON blocks (remove from end to preserve positions).
+  let cleanedText = cleaned;
+  for (let r = removedRanges.length - 1; r >= 0; r--) {
+    cleanedText = cleanedText.slice(0, removedRanges[r].start) + cleanedText.slice(removedRanges[r].end);
+  }
+  return { calls, cleanedText };
 }
 // ---------- misc ----------
 
