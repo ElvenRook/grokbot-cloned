@@ -3,7 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { env } from './env.js';
 
-fs.mkdirSync(path.dirname(env.dbPath), { recursive: true });
+try {
+  fs.mkdirSync(path.dirname(env.dbPath), { recursive: true });
+} catch {
+  // Directory may already exist or path resolution may have quirks
+}
 export const db = new Database(env.dbPath);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
